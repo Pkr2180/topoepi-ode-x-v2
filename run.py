@@ -32,7 +32,8 @@ def parse():
     ap.add_argument("--config", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.yaml"))
     ap.add_argument("--set", action="append", default=[], help="dotted.key=value (YAML-parsed value)")
     ap.add_argument("--smoke", action="store_true")
-    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--resume", default=None, help="existing run folder: reuse its config and finished jobs")
     return ap.parse_args()
 
 
@@ -51,26 +52,59 @@ def to_dataset(mats, name):
     return {"Xe": m["Xe"], "Xc": m["Xc"], "y": m["y"], "groups": np.asarray(m["groups"])}
 
 
+CACHE = {"dir": None}
+
+
+TAG_POS = {"search": 2, "model folds": 4, "baseline folds": 4, "final models": 3, "final baselines": 3}
+
+
+def _key(job, label):
+    tag = job[TAG_POS[label]]
+    return "_".join(map(str, tag if isinstance(tag, tuple) else (tag,)))
+
+
 def run_pool(fn, jobs, workers, label):
+    """Runs jobs in parallel; every finished job is saved, so a killed run can be resumed
+    with --resume <run_dir> and only the unfinished jobs are recomputed."""
+    # The cache holds only pickles written by this pipeline into its own run folder (trusted).
+    import pickle
+    from concurrent.futures import as_completed
     t0 = time.time()
-    out = []
+    cdir = os.path.join(CACHE["dir"], "cache", label.replace(" ", "_"))
+    os.makedirs(cdir, exist_ok=True)
+    done, todo = {}, []
+    for j in jobs:
+        k = _key(j, label)
+        fp = os.path.join(cdir, k + ".pkl")
+        if os.path.exists(fp):
+            done[k] = pickle.load(open(fp, "rb"))
+        else:
+            todo.append((k, j))
+    if done:
+        print(f"  [{label}] {len(done)} job(s) restored from cache", flush=True)
     with ProcessPoolExecutor(max_workers=workers) as ex:
-        for i, r in enumerate(ex.map(fn, jobs), 1):
-            out.append(r)
-            if i == len(jobs) or i % max(1, len(jobs) // 10) == 0:
-                print(f"  [{label}] {i}/{len(jobs)} done  ({time.time() - t0:.0f}s)", flush=True)
-    return out
+        futs = {ex.submit(fn, j): k for k, j in todo}
+        for i, fu in enumerate(as_completed(futs), 1):
+            k = futs[fu]
+            r = fu.result()
+            pickle.dump(r, open(os.path.join(cdir, k + ".pkl"), "wb"))
+            done[k] = r
+            if i == len(todo) or i % max(1, len(todo) // 10) == 0:
+                print(f"  [{label}] {i}/{len(todo)} done  ({time.time() - t0:.0f}s)", flush=True)
+    return [done[_key(j, label)] for j in jobs]
 
 
 def main():
     a = parse()
-    cfg = yaml.safe_load(open(a.config, encoding="utf-8"))
+    cfg_path = os.path.join(a.resume, "config_resolved.yaml") if a.resume else a.config
+    cfg = yaml.safe_load(open(cfg_path, encoding="utf-8"))
     for s in a.set:
         k, v = s.split("=", 1)
         P.set_path(cfg, k, yaml.safe_load(v))
-    if a.smoke:
+    if a.smoke and not a.resume:
         smoke(cfg)
-    run_dir = os.path.join(cfg["paths"]["runs_dir"], time.strftime("%Y%m%d_%H%M%S"))
+    run_dir = a.resume or os.path.join(cfg["paths"]["runs_dir"], time.strftime("%Y%m%d_%H%M%S"))
+    CACHE["dir"] = run_dir
     os.makedirs(os.path.join(run_dir, "predictions"), exist_ok=True)
     yaml.safe_dump(cfg, open(os.path.join(run_dir, "config_resolved.yaml"), "w"), sort_keys=False)
     print(f"Run folder: {run_dir}", flush=True)
