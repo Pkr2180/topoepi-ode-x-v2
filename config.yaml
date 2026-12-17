@@ -1,0 +1,101 @@
+# TopoEpi-ODE-X v2 — every setting that changes a result lives here.
+# Run:  py -3.12 run.py --config config.yaml            (full run)
+#       py -3.12 run.py --config config.yaml --smoke    (tiny fast check)
+# Override any value from the command line, e.g.
+#       py -3.12 run.py --set model.ode.n_steps=6 --set train.max_epochs=150
+
+paths:
+  cohorts_dir: F:/perio-omics-journal/data/cohorts     # deduplicated gene-level cohorts (read only)
+  runs_dir: F:/topoepi_v2/runs                         # every run writes a new timestamped folder here
+
+data:
+  development: GSE10334            # 247 sites, 90 patients (Affymetrix GPL570)
+  external:                        # never touched during training or tuning
+    - GSE16134_indep               # 65 sites / 30 new patients; 245 duplicate biopsies of GSE10334 removed
+    - GSE173078                    # RNA-seq, 24 people
+    - GSE223924                    # RNA-seq, 20 people
+    - GSE23586                     # 6 sites / 3 patients, other lab
+  # Label = clinical site status given by GEO (Diseased: BoP + PPD>3 mm + CAL>2 mm).
+  # It is defined by clinical measurement, NOT from expression, so no inputs define the label.
+  label: clinical_site_status
+  harmonize: per_cohort_zscore     # per_cohort_zscore | per_cohort_rank  (needed: arrays vs RNA-seq)
+  missing_gene_value: 0.0          # value for a gene absent in a cohort, after harmonising (0 = cohort mean)
+  branches:                        # which gene sets feed which branch of the model
+    epi: [H3K27ac, H3K4me3, H3K27me3, H3K9me3, H3K36me3, CHROM]   # histone-proxy (chromatin-regulator) genes
+    clin: [INFLAM, OSTEO]                                         # inflammatory / osteoclast genes
+
+cv:
+  outer_folds: 5                   # patient-grouped, stratified
+  repeats: 3                       # repeat the outer CV with different patient splits
+  inner_val_fraction: 0.2          # patient-grouped split of each training fold, used for early stopping
+  seed: 2026
+
+search:                            # random hyperparameter search inside each outer training fold
+  enabled: true
+  n_trials: 8
+  inner_folds: 3                   # patient-grouped inner CV used to score each trial
+  space:                           # each key is a dotted path into `model`/`train`; values are sampled uniformly
+    model.epi_hidden: [[256, 128], [128, 64], [512, 256, 128]]
+    model.dropout_epi: [0.1, 0.2, 0.3]
+    model.ode.n_steps: [2, 3, 6]
+    model.ode.horizon: [1.0, 4.0, 8.0]
+    model.topology.lam_topo: [0.1, 0.3, 0.6]
+    train.lr: [0.0003, 0.0001, 0.001]
+    train.weight_decay: [0.00001, 0.0001, 0.001]
+    loss.traj: [0.1, 0.5, 1.0]
+
+model:
+  epi_hidden: [256, 128]
+  clin_hidden: [64, 32]
+  dropout_epi: 0.2
+  dropout_clin: 0.15
+  fused_dim: 64
+  topology:
+    enabled: true
+    latent_dim: 32
+    lam_topo: 0.3
+    lam_smooth: 0.05
+  ode:
+    mode: ode                      # ode | l2 | manifold | none   (none = plain projection, no regulariser)
+    solver: euler                  # euler | rk4
+    n_steps: 3
+    horizon: 4.0
+    hidden: 128
+    state_dim: 64
+  self_eval: true                  # confidence critic + logit corrector
+  ppo: false                       # PPO reweighting head (published version had it; off by default, ablated below)
+
+loss:                              # weights of each loss term
+  cls: 1.0
+  traj: 0.5
+  topo: 0.3
+  brier: 0.2
+  eval: 0.15
+  recon: 0.1
+
+train:
+  lr: 0.0003
+  weight_decay: 0.0001
+  batch_size: 32
+  max_epochs: 150
+  patience: 15
+  class_weighting: balanced        # balanced | none
+  seeds: [11, 22, 33]              # seed ensemble: predictions averaged over these
+
+ablations:                         # each one is the main model with these overrides, on identical folds
+  no_ode:            {model.ode.mode: none, loss.traj: 0.0}
+  ode_to_l2:         {model.ode.mode: l2}
+  no_topology:       {model.topology.enabled: false, loss.topo: 0.0, loss.recon: 0.0}
+  no_topology_no_ode: {model.topology.enabled: false, model.ode.mode: none, loss.topo: 0.0, loss.recon: 0.0, loss.traj: 0.0}
+  no_self_eval:      {model.self_eval: false, loss.eval: 0.0}
+  with_ppo:          {model.ppo: true}
+  histone_only:      {data.branches.clin: []}
+  inflam_osteo_only: {data.branches.epi: []}
+
+baselines: [logreg, random_forest, xgboost, svm_rbf, mlp]   # same features, same folds
+
+evaluation:
+  bootstrap: 2000                  # patient-clustered bootstrap for CIs and paired differences
+  threshold: dev_oof_youden        # threshold for F1 / balanced accuracy, chosen on development OOF only
+  ece_bins: 10
+  histone_permutation_repeats: 20  # permute the histone block at test time (does the model use it?)

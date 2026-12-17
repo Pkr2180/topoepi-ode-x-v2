@@ -1,0 +1,32 @@
+# TopoEpi-ODE-X v2: rebuilt after the JOBCR rejection (JOBCR-D-26-00436R1, 1 Nov 2026)
+
+## What changed and why
+
+| Reviewer problem | v1 (rejected) | v2 |
+|---|---|---|
+| Features overlapped with the labels | 4-class severity made from 47 INFLAM/OSTEO genes that were also inputs | Label = GEO clinical site status (BoP + PPD>3 mm + CAL>2 mm); no expression is used to make it |
+| No patient-level split | sample-level split, 34 patients in train and test | stratified patient-grouped CV (asserted in code), repeated |
+| "External" cohort not independent | GSE10334 is mostly the same biopsies as GSE16134 | develop on GSE10334; validate on GSE16134 with its 245 duplicate biopsies removed (30 new patients), plus 3 cohorts from other labs |
+| Model not compared fairly | baselines untuned / different folds | 5 baselines tuned by grouped inner CV on identical folds; paired patient-clustered bootstrap ΔAUROC |
+| Do ODE / topology / histone proxies add anything? | not tested | 8 ablations on identical folds + histone-block permutation |
+| No CIs, not reproducible | — | patient-clustered bootstrap CIs; `metrics.json` + predictions CSVs; RESULTS.md generated from metrics |
+| "Progression" claims | Neural ODE described as disease transitions | the ODE is described as a latent-state refiner only; data are cross-sectional |
+
+## Hyperparameters
+
+Every setting is in `config.yaml` (model sizes, dropout, ODE steps/horizon/solver, topology weights,
+loss weights, learning rate, seeds, CV, search space, ablations). Change it there, or on the command line:
+
+```
+py -3.12 run.py --set model.ode.n_steps=6 --set model.ode.solver=rk4 --set train.max_epochs=200
+```
+
+## Run
+
+```
+py -3.12 run.py --smoke     # quick check (~10 min)
+py -3.12 run.py             # full run
+```
+
+Inputs (read only): `F:/perio-omics-journal/data/cohorts` — SHA-256 of each file is recorded in `metrics.json`.
+Outputs: `F:/topoepi_v2/runs/<timestamp>/` — `metrics.json`, `RESULTS.md`, `predictions/`, `config_resolved.yaml`.
