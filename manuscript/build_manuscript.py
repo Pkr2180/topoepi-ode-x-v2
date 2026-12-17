@@ -6,13 +6,14 @@ Output: manuscript/TopoEpi_v2_manuscript.docx and manuscript/figures/*.png
 """
 import json
 import os
+import re
 import sys
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt                       # noqa: E402
 from docx import Document                             # noqa: E402
-from docx.enum.text import WD_ALIGN_PARAGRAPH         # noqa: E402
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK  # noqa: E402
 from docx.oxml import OxmlElement                     # noqa: E402
 from docx.oxml.ns import qn                           # noqa: E402
 from docx.shared import Inches, Pt                    # noqa: E402
@@ -25,6 +26,24 @@ LABEL = {"TopoEpi-ODE-X": "TopoEpi-ODE-X (full)", "logreg": "Logistic regression
          "no_topology_no_ode": "− Topology and ODE", "no_self_eval": "− Self-evaluation",
          "with_ppo": "+ PPO head", "histone_only": "Histone-mark-associated genes only",
          "inflam_osteo_only": "Inflammatory/osteoclast genes only"}
+KEYWORDS = ("periodontitis; gingiva; transcriptome; histone code; machine learning; neural networks, computer; "
+            "validation study")
+AI_STATEMENT = ("[AUTHOR TO CONFIRM BEFORE SUBMISSION] An AI assistant (Claude, Anthropic) was used to write "
+                "the analysis code and to draft the manuscript text from the author's study design and the "
+                "generated results; all numbers are produced directly by the code from the analysis output. The "
+                "author reviewed and is responsible for all content.")
+CLIN_BOX = [
+    ("Background", "Gene-expression classifiers of periodontitis are often built with complex models that are "
+     "neither compared with simple models nor tested in new patients."),
+    ("Added value of this study", "With patient-level and external validation, expression of genes associated "
+     "with histone marks separated diseased from healthy gingival sites better than inflammatory and osteoclast "
+     "genes alone. A topology-regularised neural ordinary differential equation model matched, but did not beat, "
+     "logistic regression, and analysis of its internal representations showed that the disease signal is simple "
+     "and largely linearly ranked."),
+    ("Clinical implications", "A compact, interpretable gene panel, rather than a complex model, is the "
+     "reasonable target for future tissue-based tests of periodontal site status. The data are cross-sectional "
+     "and do not support predicting disease progression."),
+]
 BASELINES = ["logreg", "random_forest", "xgboost", "svm_rbf", "mlp"]
 EXT_DESC = {"GSE16134_indep": "GSE16134 (new patients only)", "GSE173078": "GSE173078 (RNA-seq)",
             "GSE223924": "GSE223924 (RNA-seq)", "GSE23586": "GSE23586", "POOLED": "All external cohorts pooled"}
@@ -68,6 +87,7 @@ def figures(m, it, outdir):
     fig.tight_layout()
     paths["fig1"] = os.path.join(outdir, "Fig1_cv_auroc.png")
     fig.savefig(paths["fig1"], dpi=300)
+    fig.savefig(paths["fig1"].replace(".png", ".tif"), dpi=600, pil_kwargs={"compression": "tiff_lzw"})
     plt.close(fig)
 
     # Fig 2: external AUROC per cohort, main vs baselines
@@ -87,8 +107,9 @@ def figures(m, it, outdir):
     ax.legend(fontsize=7, ncol=3, loc="lower left")
     ax.set_title("External validation (models fitted on development cohort only)")
     fig.tight_layout()
-    paths["fig2"] = os.path.join(outdir, "Fig2_external_auroc.png")
+    paths["fig2"] = os.path.join(outdir, "Fig3_external_auroc.png")
     fig.savefig(paths["fig2"], dpi=300)
+    fig.savefig(paths["fig2"].replace(".png", ".tif"), dpi=600, pil_kwargs={"compression": "tiff_lzw"})
     plt.close(fig)
 
     # Fig 3: what topology and ODE do (silhouette by stage; AUROC before/after the flow)
@@ -111,17 +132,35 @@ def figures(m, it, outdir):
     a2.set_title("B  Ranking before and after the flow")
     a2.legend(fontsize=8)
     fig.tight_layout()
-    paths["fig3"] = os.path.join(outdir, "Fig3_topology_ode_interpretation.png")
+    paths["fig3"] = os.path.join(outdir, "Fig2_topology_ode_interpretation.png")
     fig.savefig(paths["fig3"], dpi=300)
+    fig.savefig(paths["fig3"].replace(".png", ".tif"), dpi=600, pil_kwargs={"compression": "tiff_lzw"})
     plt.close(fig)
     return paths
 
 
 # ------------------------------------------------------------------ docx helpers
+CITE = re.compile(r"\s?\[(\d+(?:[,–-]\d+)*)\]")
+
+
+def add_text(p, text, bold=False, italic=False, size=11):
+    """Add text to a paragraph, turning [1] / [2,3] / [4–6] into superscript numerals (journal style)."""
+    pos = 0
+    for mt in CITE.finditer(text):
+        if mt.start() > pos:
+            r = p.add_run(text[pos:mt.start()])
+            r.bold, r.italic, r.font.size = bold, italic, Pt(size)
+        r = p.add_run(mt.group(1))
+        r.font.superscript, r.bold, r.italic, r.font.size = True, bold, italic, Pt(size)
+        pos = mt.end()
+    if pos < len(text):
+        r = p.add_run(text[pos:])
+        r.bold, r.italic, r.font.size = bold, italic, Pt(size)
+
+
 def para(doc, text, bold=False, italic=False, size=11, align=None, after=6):
     p = doc.add_paragraph()
-    r = p.add_run(text)
-    r.bold, r.italic, r.font.size = bold, italic, Pt(size)
+    add_text(p, text, bold, italic, size)
     p.paragraph_format.space_after = Pt(after)
     if align:
         p.alignment = align
@@ -132,9 +171,7 @@ def rich(doc, parts, after=6):
     """parts: list of (text, bold) tuples in one paragraph."""
     p = doc.add_paragraph()
     for t, b in parts:
-        r = p.add_run(t)
-        r.bold = b
-        r.font.size = Pt(11)
+        add_text(p, t, bold=b)
     p.paragraph_format.space_after = Pt(after)
     return p
 
@@ -178,6 +215,37 @@ def table(doc, header, rows, caption, note=None, widths=None):
         doc.add_paragraph()
 
 
+FIG_LEGENDS = [
+    "Figure 1. Cross-validated AUROC with 95% patient-clustered bootstrap intervals in the development cohort. "
+    "Blue, full model; grey, conventional models; orange, ablations. AUROC, area under the receiver operating "
+    "characteristic curve.",
+    "Figure 2. (A) Silhouette coefficient for diseased versus healthy sites at each stage of the model. (B) AUROC "
+    "of the classifier head applied at each ordinary differential equation integration step (external) and before "
+    "and after the flow (development).",
+    "Figure 3. External AUROC by cohort for TopoEpi-ODE-X and the five conventional models. Dashed line, chance.",
+]
+MAIN_SECTIONS = ("Introduction", "Methods", "Results", "Discussion", "Conclusions")
+
+
+def fill_word_counts(path):
+    """Count abstract and main-text words in the saved file and write them onto the title page."""
+    d = Document(path)
+    sec, wc = None, {}
+    for p in d.paragraphs:
+        if p.style.name == "Heading 1":
+            sec = p.text
+        elif not p.style.name.startswith("Heading"):
+            wc[sec] = wc.get(sec, 0) + len(p.text.split())
+    n_abs = wc.get("Abstract", 0) - len(("Keywords: " + KEYWORDS).split())
+    n_main = sum(wc.get(k, 0) for k in MAIN_SECTIONS)
+    for p in d.paragraphs:
+        for r in p.runs:
+            if "{WC_" in r.text:
+                r.text = r.text.replace("{WC_ABS}", str(n_abs)).replace("{WC_MAIN}", str(n_main))
+    d.save(path)
+    print(f"Abstract {n_abs} words; main text {n_main} words (JRE limit 3,400)")
+
+
 # ------------------------------------------------------------------ manuscript
 def build(run_dir):
     m = json.load(open(os.path.join(run_dir, "metrics.json")))
@@ -211,61 +279,73 @@ def build(run_dir):
         s.left_margin = s.right_margin = Inches(1)
 
     title = ("Histone-Mark-Associated Gene Programmes Discriminate Periodontitis-Affected Gingival Sites: "
-             "What a Topology-Regularised Neural ODE Reveals Beyond Conventional Machine Learning in "
-             "Patient-Level, Externally Validated Transcriptomes")
+             "What a Topology-Regularised Neural Ordinary Differential Equation Model Adds to Conventional "
+             "Machine Learning")
+    para(doc, "Original Article – Clinical Research", italic=True, size=10, after=8)
     para(doc, title, bold=True, size=15, align=WD_ALIGN_PARAGRAPH.CENTER, after=10)
     para(doc, "Pradeep Kumar Yadalam", size=11, align=WD_ALIGN_PARAGRAPH.CENTER, after=2)
     para(doc, "Department of Periodontics, Saveetha Dental College and Hospitals, Saveetha Institute of Medical "
-              "and Technical Sciences, Chennai, India", italic=True, size=10, align=WD_ALIGN_PARAGRAPH.CENTER, after=2)
-    para(doc, "Correspondence: Pradeep Kumar Yadalam, Pradeepkumar.sdc@saveetha.com", size=10,
-         align=WD_ALIGN_PARAGRAPH.CENTER, after=14)
+              "and Technical Sciences, Chennai, India", italic=True, size=10, align=WD_ALIGN_PARAGRAPH.CENTER, after=12)
+    for lab, txt in [
+            ("Corresponding author: ", "Dr Pradeep Kumar Yadalam, Professor, Department of Periodontics, Saveetha "
+             "Dental College and Hospitals, Saveetha Institute of Medical and Technical Sciences, Chennai, Tamil "
+             "Nadu, India. Email: Pradeepkumar.sdc@saveetha.com. ORCID: 0000-0002-6653-4123"),
+            ("Running title: ", "Histone-mark gene programmes in periodontitis"),
+            ("Keywords: ", KEYWORDS),
+            ("Word count: ", "abstract {WC_ABS} words; main text (Introduction to Conclusions) {WC_MAIN} words"),
+            ("Tables and figures: ", "3 tables, 3 figures"),
+            ("Acknowledgements and funding: ", "None. This research received no specific grant from any funding "
+             "agency in the public, commercial or not-for-profit sectors."),
+            ("Conflict of interest: ", "The author declares no conflict of interest.")]:
+        rich(doc, [(lab, True), (txt, False)], after=4)
+    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
-    # ---------------- Abstract
+    # ---------------- Abstract (JRE: Aim, Methods, Results, Conclusion)
     doc.add_heading("Abstract", level=1)
-    rich(doc, [("Background: ", True),
-               ("Gingival transcriptomes separate periodontitis-affected from healthy sites, but published machine-"
-                "learning models are rarely validated at patient level, are seldom compared with simple models, and "
-                "do not report what their architectural components contribute. We asked whether gene programmes "
-                "associated with histone marks carry site-level disease information, and what a topology-regularised neural "
-                "ordinary differential equation (ODE) model adds beyond accuracy.", False)])
+    rich(doc, [("Aim: ", True),
+               ("To test whether expression of histone-mark-associated gene programmes discriminates "
+                "periodontitis-affected from healthy gingival sites, and to determine what a topology-regularised "
+                "neural ordinary differential equation (ODE) model adds beyond conventional machine learning.", False)])
     rich(doc, [("Methods: ", True),
-               (f"The development cohort was {dev} ({d['n_samples']} gingival sites, {d['n_patients']} patients; "
-                f"{d['n_diseased']} diseased, {d['n_healthy']} healthy). The outcome was the clinically defined site "
-                f"status deposited with the data, so no expression value defined the label. Inputs were "
-                f"{m['data']['n_epi']} histone-mark-associated genes (histone-mark-associated sets) and "
-                f"{m['data']['n_clin']} inflammatory/osteoclast genes. TopoEpi-ODE-X (two encoders, a topology-"
-                f"preserving autoencoder, a neural-ODE latent flow and a self-evaluating classifier) was tuned and "
-                f"assessed with {m['design']['cv']}, against five tuned conventional models on identical folds, with "
-                f"six architectural and two feature-block ablations. Models fitted on the development cohort were "
-                f"tested on {len(ext_names)} external cohorts ({n_ext} sites), including GSE16134 after removal of its "
-                f"biopsies duplicated in {dev}. We then measured how class separation changed at each stage of the "
-                f"model.", False)])
+               (f"The development cohort was {dev} ({d['n_samples']} sites, {d['n_patients']} patients); the "
+                f"outcome was the clinically defined site status. Inputs were {m['data']['n_epi']} "
+                f"histone-mark-associated and {m['data']['n_clin']} inflammatory/osteoclast genes. TopoEpi-ODE-X, "
+                f"five tuned conventional models and eight ablations were compared with patient-grouped "
+                f"cross-validation, nested tuning and a patient-clustered bootstrap. Models were tested on "
+                f"{len(ext_names)} external cohorts ({n_ext} sites), using only new patients from GSE16134. Class "
+                f"separation was measured at each stage of the model.", False)])
     rich(doc, [("Results: ", True),
-               (f"Cross-validated AUROC was {f3(A(MAIN))} (95% CI {ci(cv[MAIN]['ci']['AUROC'])}) for TopoEpi-ODE-X "
-                f"and {f3(A(best_bl))} for the best conventional model ({LABEL[best_bl].lower()}); none of the five "
-                f"baselines differed significantly from the full model (paired p {pv(min(bl_ps))}–{pv(max(bl_ps))}). "
-                f"Removing the ODE, the topology module or both did not lower discrimination (p ≥ {pv(min(arch_ps))}). "
-                f"Restricting inputs to inflammatory/osteoclast genes did (AUROC {f3(A(io))}, p = {pv(pair(io)['p'])}), "
-                f"and permuting the histone-mark-associated block reduced AUROC by {f3(perm['cv_mean_auroc_drop'][0])}. "
-                f"Inside the model, Diseased/Healthy separation rose from a silhouette of {f2(sil(sd, 'input_genes'))} "
-                f"in gene space to {f2(sil(sd, 'z_topo'))} after the topology module and {f2(sil(sd, 'ode_end'))} after "
-                f"the ODE flow (external: {f2(sil(se, 'input_genes'))} → {f2(sil(se, 'ode_end'))}), whereas the "
-                f"ranking of sites hardly changed (AUROC {f3(sd['auroc_by_ode_step'][0])} → "
-                f"{f3(sd['auroc_by_ode_step'][-1])} before and after the flow; {sd['sites_reclassified_by_flow']} of "
-                f"{sd['n']} sites reclassified). External AUROC was {f3(E('GSE16134_indep', MAIN))} in new GSE16134 "
-                f"patients, {f3(E('GSE223924', MAIN))} in GSE223924, {f3(E('GSE173078', MAIN))} in GSE173078 and "
-                f"{f3(E('POOLED', MAIN))} pooled, within the range of the conventional models "
-                f"({f3(min(pooled_vals))}–{f3(max(pooled_vals))}).", False)])
-    rich(doc, [("Conclusions: ", True),
-               ("Histone-mark-associated gene programmes carry site-level periodontitis information beyond classical "
-                "inflammatory and osteoclast genes. The topology-regularised neural ODE did not improve discrimination "
-                "over logistic regression, but it showed why: it widens the margin between diseased and healthy sites "
-                "without re-ordering them, indicating that the disease signal in these programmes is largely linearly "
-                "ranked, and its flow carried no disease-related dynamics in these cross-sectional data. Complex "
-                "architectures are most useful here as interpretive probes, not as accuracy claims.", False)])
-    para(doc, "keywords: periodontitis; gingival transcriptome; histone modification; neural "
-              "ordinary differential equations; topological representation learning; external validation; "
-              "machine learning", italic=True, size=10)
+               (f"The area under the receiver operating characteristic curve (AUROC) was {f3(A(MAIN))} (95% CI "
+                f"{ci(cv[MAIN]['ci']['AUROC'])}) for TopoEpi-ODE-X and {f3(A('logreg'))} for logistic regression "
+                f"(p = {pv(pair('logreg')['p'])}); no conventional model differed significantly. Removing the ODE, "
+                f"the topology module or both did not lower AUROC (p ≥ {pv(min(arch_ps))}), whereas restricting "
+                f"inputs to inflammatory/osteoclast genes did ({f3(A(io))}, p = {pv(pair(io)['p'])}), and permuting "
+                f"the histone-mark-associated genes reduced AUROC by {f3(perm['cv_mean_auroc_drop'][0])}. Within the "
+                f"model, the silhouette between diseased and healthy sites rose from {f2(sil(sd, 'input_genes'))} to "
+                f"{f2(sil(sd, 'z_topo'))} (topology) and {f2(sil(sd, 'ode_end'))} (end of the ODE), whereas the "
+                f"ranking barely changed (AUROC {f3(sd['auroc_by_ode_step'][0])} → {f3(sd['auroc_by_ode_step'][-1])}; "
+                f"{sd['sites_reclassified_by_flow']} of {sd['n']} sites reclassified). External AUROC was "
+                f"{f3(E('GSE16134_indep', MAIN))} in new GSE16134 patients, {f3(E('GSE223924', MAIN))} in GSE223924, "
+                f"{f3(E('GSE173078', MAIN))} in GSE173078 and {f3(E('POOLED', MAIN))} pooled, within the range of "
+                f"the conventional models ({f3(min(pooled_vals))}–{f3(max(pooled_vals))}).", False)])
+    rich(doc, [("Conclusion: ", True),
+               ("Histone-mark-associated gene programmes carry site-level periodontitis information beyond "
+                "inflammatory and osteoclast genes. The neural ODE model did not outperform logistic regression; it "
+                "widened the margin between diseased and healthy sites without re-ordering them, showing that the "
+                "signal is largely linearly ranked.", False)])
+    para(doc, "Keywords: " + KEYWORDS, italic=True, size=10, after=10)
+
+    # clinical relevance box (JRE, max 200 words)
+    box = doc.add_table(rows=1, cols=1)
+    box.style = "Table Grid"
+    cell = box.rows[0].cells[0]
+    shade(cell, "F2F2F2")
+    cell.paragraphs[0].add_run("Clinical relevance").bold = True
+    for lab, txt in CLIN_BOX:
+        q = cell.add_paragraph()
+        add_text(q, lab + ": ", bold=True, size=10)
+        add_text(q, txt, size=10)
+    doc.add_paragraph()
 
     # ---------------- Introduction
     doc.add_heading("Introduction", level=1)
@@ -286,7 +366,7 @@ def build(run_dir):
               "comparisons at low risk of bias show no average advantage of machine learning over logistic "
               "regression [7]. Current reporting guidance asks for exactly these comparisons and for transparent "
               "validation [8].")
-    para(doc, "Neural ODEs [9] and topology-preserving autoencoders [10] are attractive for omics data because they "
+    para(doc, "Neural ordinary differential equations (ODEs) [9] and topology-preserving autoencoders [10] are attractive for omics data because they "
               "learn smooth, structure-preserving latent representations. Their value, however, need not be "
               "accuracy alone: because each component can be removed and its latent space inspected, they can show "
               "how disease information is organised. Here we rebuilt an earlier model, TopoEpi-ODE-X, with a "
@@ -296,7 +376,7 @@ def build(run_dir):
               "signal, even if they do not improve accuracy?")
 
     # ---------------- Methods
-    doc.add_heading("Materials and Methods", level=1)
+    doc.add_heading("Methods", level=1)
     doc.add_heading("Cohorts and outcome", level=2)
     para(doc, f"All data are public Gene Expression Omnibus series (Table 1). The development cohort, {dev}, "
               f"profiled gingival papillae from {d['n_patients']} patients with periodontitis [2]. The outcome was "
@@ -308,7 +388,9 @@ def build(run_dir):
               f"(duplicates identified by near-identical expression profiles and removed; "
               f"{cov['GSE16134_indep']['n_samples']} sites from {cov['GSE16134_indep']['n_patients']} new "
               f"patients) [3], two RNA-sequencing cohorts (GSE173078 and GSE223924) and GSE23586. SHA-256 checksums "
-              f"of every input file are recorded with the results.")
+              f"of every input file are recorded with the results. This secondary analysis used only de-identified, "
+              f"publicly deposited data; the original studies obtained ethics approval and informed consent [2,3], "
+              f"and no new approval was required.")
     doc.add_heading("Features", level=2)
     para(doc, f"Two gene blocks were used, unchanged from the original study. The histone-mark-associated block "
               f"({m['data']['n_epi']} genes) groups genes associated with five histone marks (H3K27ac, H3K4me3, "
@@ -350,11 +432,14 @@ def build(run_dir):
               "AUROC obtained when the classifier head is applied before and after the flow, and the length of "
               "each site's ODE trajectory by class.")
     doc.add_heading("Statistics", level=2)
-    para(doc, f"Discrimination was summarised by AUROC and AUPRC, calibration by Brier score and expected "
+    para(doc, f"Discrimination was summarised by the area under the receiver operating "
+              f"characteristic curve (AUROC) and the area under the precision–recall curve (AUPRC), calibration by Brier score and expected "
               f"calibration error. Confidence intervals and paired differences in AUROC used a "
-              f"{m['design']['bootstrap']} bootstrap, resampling patients rather than sites. Reporting follows "
-              f"TRIPOD+AI [8]. Analyses used Python {m['environment']['python']}; code and the configuration are "
-              f"available from the author.")
+              f"{m['design']['bootstrap']} bootstrap, resampling patients rather than sites. This manuscript adheres "
+              f"to the TRIPOD+AI reporting guideline [8]; the checklist is provided as supporting material. Analyses used Python {m['environment']['python']}; code and the configuration are "
+              f"available (see Data availability).")
+    doc.add_heading("Use of artificial intelligence", level=2)
+    para(doc, AI_STATEMENT)
 
     # ---------------- Results
     doc.add_heading("Results", level=1)
@@ -404,7 +489,7 @@ def build(run_dir):
               "grey, conventional models; orange, ablations.", italic=True, size=9)
 
     doc.add_heading("What the topology module and the ODE do", level=2)
-    para(doc, f"Although neither component raised AUROC, both changed the geometry of the data (Fig. 3A). In "
+    para(doc, f"Although neither component raised AUROC, both changed the geometry of the data (Fig. 2A). In "
               f"out-of-fold development sites the silhouette for Diseased versus Healthy was "
               f"{f2(sil(sd, 'input_genes'))} in gene space and {f2(sil(sd, 'z_fused'))} after fusion; it rose to "
               f"{f2(sil(sd, 'z_topo'))} after the topology module and to {f2(sil(sd, 'ode_end'))} at the end of "
@@ -417,7 +502,7 @@ def build(run_dir):
               f"reclassified only {sd['sites_reclassified_by_flow']} of {sd['n']} development sites, and the "
               f"classifier's AUROC was {f3(sd['auroc_by_ode_step'][0])} before and {f3(sd['auroc_by_ode_step'][-1])} "
               f"after the flow; in the external cohorts it stayed between {f3(min(ext_steps))} and "
-              f"{f3(max(ext_steps))} across all {len(ext_steps) - 1} integration steps (Fig. 3B). The length of a "
+              f"{f3(max(ext_steps))} across all {len(ext_steps) - 1} integration steps (Fig. 2B). The length of a "
               f"site's ODE trajectory did not differ between diseased and healthy sites (development median "
               f"{f2(sd['trajectory_length']['diseased_median'])} vs {f2(sd['trajectory_length']['healthy_median'])}, "
               f"p = {pv(sd['trajectory_length']['mannwhitney_p'])}; external p = "
@@ -425,7 +510,7 @@ def build(run_dir):
               f"classes that are already ranked correctly, rather than discovering a new ordering or a "
               f"disease-related dynamic.")
     doc.add_picture(figs["fig3"], width=Inches(6.5))
-    para(doc, "Figure 3. (A) Silhouette coefficient for Diseased versus Healthy sites at each stage of the model. "
+    para(doc, "Figure 2. (A) Silhouette coefficient for Diseased versus Healthy sites at each stage of the model. "
               "(B) AUROC of the classifier head applied at each ODE integration step (external) and before and "
               "after the flow (development).", italic=True, size=9)
 
@@ -440,7 +525,7 @@ def build(run_dir):
               f"sites perfectly, which is uninformative at that size. Pooled across external cohorts, AUROC was "
               f"{f3(E('POOLED', MAIN))} (95% CI {ci(ext['POOLED'][MAIN]['ci']['AUROC'])}), within the range of all "
               f"other models ({f3(min(pooled_vals))}–{f3(max(pooled_vals))}; highest: {LABEL[best_pool].lower()}); no "
-              f"pooled difference from TopoEpi-ODE-X was significant (Table 3, Fig. 2). Shuffling the "
+              f"pooled difference from TopoEpi-ODE-X was significant (Table 3, Fig. 3). Shuffling the "
               f"histone-mark-associated block reduced external AUROC by {f3(perm['GSE16134_indep']['drop'])} in "
               f"GSE16134 and {f3(perm['GSE223924']['drop'])} in GSE223924.")
     rows = []
@@ -455,7 +540,7 @@ def build(run_dir):
           "Table 3. External validation", "Models were fitted on the development cohort only; thresholds were fixed "
           "on development out-of-fold predictions.", widths=[1.3, 1.6, 1.3, 0.55, 0.5, 0.5, 1.4])
     doc.add_picture(figs["fig2"], width=Inches(6.3))
-    para(doc, "Figure 2. External AUROC by cohort for TopoEpi-ODE-X and the five conventional models. Dashed line, "
+    para(doc, "Figure 3. External AUROC by cohort for TopoEpi-ODE-X and the five conventional models. Dashed line, "
               "chance.", italic=True, size=9)
 
     # ---------------- Discussion
@@ -505,45 +590,55 @@ def build(run_dir):
               "disease signal is largely linearly ranked and that its latent flow encodes no disease dynamics in "
               "cross-sectional data. These insights, rather than accuracy, are the value of the architecture.")
 
-    doc.add_heading("Declarations", level=1)
-    para(doc, "Data availability: all cohorts are public in the NCBI Gene Expression Omnibus (GSE10334, GSE16134, "
-              "GSE173078, GSE223924, GSE23586). Analysis code, configuration, predictions and metrics are "
-              "available from the author.")
-    para(doc, "Ethics: no new human data were collected; all source studies report their own ethical approvals.")
-    para(doc, "Conflict of interest: none. Funding: none.")
-    para(doc, "Author contribution: P.K.Y. designed the study, performed the analyses and wrote the manuscript.")
+    doc.add_heading("Acknowledgements", level=1)
+    para(doc, "None. No external funding was received. The author declares no conflict of interest.")
+    doc.add_heading("Author contributions", level=1)
+    para(doc, "P.K.Y. conceived and designed the study, performed the analyses, interpreted the results, wrote the "
+              "manuscript and approved the final version.")
+    doc.add_heading("Data availability statement", level=1)
+    para(doc, "The data that support the findings of this study are openly available in the NCBI Gene Expression "
+              "Omnibus at https://www.ncbi.nlm.nih.gov/geo/ (accessions GSE10334, GSE16134, GSE173078, GSE223924 "
+              "and GSE23586). The analysis code, configuration, predictions and metrics are available at "
+              "[REPOSITORY LINK TO BE ADDED].")
+    doc.add_heading("Supporting material", level=1)
+    para(doc, "Table S1. TRIPOD+AI checklist.")
 
     doc.add_heading("References", level=1)
     refs = [
-        "Papapanou PN, Sanz M, Buduneli N, et al. Periodontitis: Consensus report of workgroup 2 of the 2017 World "
-        "Workshop on the Classification of Periodontal and Peri-Implant Diseases and Conditions. J Periodontol. "
-        "2018;89 Suppl 1:S173-S182. doi:10.1002/JPER.17-0721",
+        "Papapanou PN, Sanz M, Buduneli N, et al. Periodontitis: consensus report of workgroup 2 of the 2017 World "
+        "Workshop on the Classification of Periodontal and Peri-Implant Diseases and Conditions. J Periodontol 2018; "
+        "89 (suppl 1): S173-S182.",
         "Demmer RT, Behle JH, Wolf DL, et al. Transcriptomes in healthy and diseased gingival tissues. "
-        "J Periodontol. 2008;79(11):2112-2124. doi:10.1902/jop.2008.080139",
+        "J Periodontol 2008; 79: 2112-2124.",
         "Kebschull M, Demmer RT, Grün B, Guarnieri P, Pavlidis P, Papapanou PN. Gingival tissue transcriptomes "
-        "identify distinct periodontitis phenotypes. J Dent Res. 2014;93(5):459-468. doi:10.1177/0022034514527288",
+        "identify distinct periodontitis phenotypes. J Dent Res 2014; 93: 459-468.",
         "Liaw A, Liu C, Ivanovski S, Han P. The relevance of DNA methylation and histone modification in "
-        "periodontitis: a scoping review. Cells. 2022;11(20):3211. doi:10.3390/cells11203211",
+        "periodontitis: a scoping review. Cells 2022; 11: 3211.",
         "Suzuki S, Yamada S. Epigenetics in susceptibility, progression, and diagnosis of periodontitis. Jpn Dent "
-        "Sci Rev. 2022;58:183-192. doi:10.1016/j.jdsr.2022.06.001",
+        "Sci Rev 2022; 58: 183-192.",
         "Clayton N, Pellei D, Lin Z. Histone acetylation, BET proteins, and periodontal inflammation. Mol Oral "
-        "Microbiol. 2024;39(4):180-189. doi:10.1111/omi.12438",
+        "Microbiol 2024; 39: 180-189.",
         "Christodoulou E, Ma J, Collins GS, Steyerberg EW, Verbakel JY, Van Calster B. A systematic review shows "
         "no performance benefit of machine learning over logistic regression for clinical prediction models. "
-        "J Clin Epidemiol. 2019;110:12-22. doi:10.1016/j.jclinepi.2019.02.004",
+        "J Clin Epidemiol 2019; 110: 12-22.",
         "Collins GS, Moons KGM, Dhiman P, et al. TRIPOD+AI statement: updated guidance for reporting clinical "
-        "prediction models that use regression or machine learning methods. BMJ. 2024;385:e078378. "
-        "doi:10.1136/bmj-2023-078378",
-        "Chen RTQ, Rubanova Y, Bettencourt J, Duvenaud D. Neural ordinary differential equations. Advances in "
-        "Neural Information Processing Systems 31 (NeurIPS 2018). arXiv:1806.07366",
-        "Moor M, Horn M, Rieck B, Borgwardt K. Topological autoencoders. Proceedings of the 37th International "
-        "Conference on Machine Learning (ICML 2020). arXiv:1906.00722",
+        "prediction models that use regression or machine learning methods. BMJ 2024; 385: e078378.",
+        "Chen RTQ, Rubanova Y, Bettencourt J, Duvenaud D. Neural ordinary differential equations. In: Bengio S, "
+        "Wallach H, Larochelle H, et al., eds. Advances in Neural Information Processing Systems 31. Red Hook, NY: "
+        "Curran Associates, 2018: 6571-6583.",
+        "Moor M, Horn M, Rieck B, Borgwardt K. Topological autoencoders. In: Daumé H, Singh A, eds. Proceedings "
+        "of the 37th International Conference on Machine Learning. PMLR 2020; 119: 7045-7054.",
     ]
     for i, r in enumerate(refs, 1):
         para(doc, f"{i}. {r}", size=10, after=3)
 
+    doc.add_heading("Figure legends", level=1)
+    for leg in FIG_LEGENDS:
+        para(doc, leg, size=10)
+
     out = os.path.join(HERE, "TopoEpi_v2_manuscript.docx")
     doc.save(out)
+    fill_word_counts(out)
     print("Saved", out)
     return out
 
