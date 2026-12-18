@@ -1,0 +1,148 @@
+paths:
+  cohorts_dir: F:/perio-omics-journal/data/cohorts
+  runs_dir: F:/topoepi_v2/runs
+data:
+  development: GSE10334
+  external:
+  - GSE16134_indep
+  - GSE173078
+  - GSE223924
+  - GSE23586
+  label: clinical_site_status
+  harmonize: per_cohort_zscore
+  missing_gene_value: 0.0
+  branches:
+    epi:
+    - H3K27ac
+    - H3K4me3
+    - H3K27me3
+    - H3K9me3
+    - H3K36me3
+    - CHROM
+    clin:
+    - INFLAM
+    - OSTEO
+cv:
+  outer_folds: 5
+  repeats: 3
+  inner_val_fraction: 0.2
+  seed: 2026
+search:
+  enabled: true
+  n_trials: 8
+  inner_folds: 3
+  space:
+    model.epi_hidden:
+    - - 256
+      - 128
+    - - 128
+      - 64
+    - - 512
+      - 256
+      - 128
+    model.dropout_epi:
+    - 0.1
+    - 0.2
+    - 0.3
+    model.ode.n_steps:
+    - 2
+    - 3
+    - 6
+    model.ode.horizon:
+    - 1.0
+    - 4.0
+    - 8.0
+    model.topology.lam_topo:
+    - 0.1
+    - 0.3
+    - 0.6
+    train.lr:
+    - 0.0003
+    - 0.0001
+    - 0.001
+    train.weight_decay:
+    - 1.0e-05
+    - 0.0001
+    - 0.001
+    loss.traj:
+    - 0.1
+    - 0.5
+    - 1.0
+model:
+  epi_hidden:
+  - 256
+  - 128
+  clin_hidden:
+  - 64
+  - 32
+  dropout_epi: 0.2
+  dropout_clin: 0.15
+  fused_dim: 64
+  topology:
+    enabled: true
+    latent_dim: 32
+    lam_topo: 0.3
+    lam_smooth: 0.05
+  ode:
+    mode: ode
+    solver: euler
+    n_steps: 3
+    horizon: 4.0
+    hidden: 128
+    state_dim: 64
+  self_eval: true
+  ppo: false
+loss:
+  cls: 1.0
+  traj: 0.5
+  topo: 0.3
+  brier: 0.2
+  eval: 0.15
+  recon: 0.1
+train:
+  lr: 0.0003
+  weight_decay: 0.0001
+  batch_size: 32
+  max_epochs: 150
+  patience: 15
+  class_weighting: balanced
+  seeds:
+  - 11
+  - 22
+  - 33
+ablations:
+  no_ode:
+    model.ode.mode: none
+    loss.traj: 0.0
+  ode_to_l2:
+    model.ode.mode: l2
+  no_topology:
+    model.topology.enabled: false
+    loss.topo: 0.0
+    loss.recon: 0.0
+  no_topology_no_ode:
+    model.topology.enabled: false
+    model.ode.mode: none
+    loss.topo: 0.0
+    loss.recon: 0.0
+    loss.traj: 0.0
+  no_self_eval:
+    model.self_eval: false
+    loss.eval: 0.0
+  with_ppo:
+    model.ppo: true
+  histone_only:
+    data.branches.clin: []
+  inflam_osteo_only:
+    data.branches.epi: []
+baselines:
+- logreg
+- random_forest
+- xgboost
+- svm_rbf
+- mlp
+evaluation:
+  bootstrap: 2000
+  threshold: dev_oof_youden
+  ece_bins: 10
+  histone_permutation_repeats: 20

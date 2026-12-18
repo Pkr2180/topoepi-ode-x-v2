@@ -30,3 +30,22 @@ py -3.12 run.py             # full run
 
 Inputs (read only): `F:/perio-omics-journal/data/cohorts` — SHA-256 of each file is recorded in `metrics.json`.
 Outputs: `F:/topoepi_v2/runs/<timestamp>/` — `metrics.json`, `RESULTS.md`, `predictions/`, `config_resolved.yaml`.
+
+## Results used in the manuscript
+
+`results/20261217_095004/` holds the run reported in the manuscript (the model cache is omitted):
+`metrics.json`, `interpretation.json`, `independence.json`, `GSE16134_duplicate_check.csv`
+(which GSE16134 samples were removed as re-profiled GSE10334 biopsies), `config_resolved.yaml`,
+`RESULTS.md` and out-of-fold / external predictions in `predictions/`.
+
+## Reproduce every number
+
+```
+py -3.12 run.py                                   # full run -> <run_dir>
+py -3.12 interpret.py <run_dir>                   # latent-space interpretation
+py -3.12 check_independence.py <run_dir>          # GSE16134 duplicate check
+py -3.12 manuscript/build_manuscript.py <run_dir> # manuscript + figures from the JSON files
+py -3.12 manuscript/build_tripod.py               # Table S1, TRIPOD+AI checklist
+```
+
+Data: NCBI GEO GSE10334, GSE16134, GSE173078, GSE223924, GSE23586. Licence: MIT.

@@ -1,5 +1,6 @@
 """Check that the GSE16134 samples kept as external validation are not re-profiled GSE10334 biopsies.
-Writes <run_dir>/independence.json.   py -3.12 check_independence.py <run_dir>"""
+Writes <run_dir>/independence.json and <run_dir>/GSE16134_duplicate_check.csv
+(one row per GSE16134 sample: removed as duplicate or kept, best-matching GSE10334 sample and r).   py -3.12 check_independence.py <run_dir>"""
 import json, sys
 import pandas as pd, numpy as np
 D='F:/perio-omics-journal/data/'
@@ -31,3 +32,6 @@ out={"n_common_genes":int(len(g)),
  "removed_n":int(dup.sum()),"removed_best_r_median":float(np.median(best[dup])),
  "kept_n":int((~dup).sum()),"kept_patients":int(len(set(pid[~dup]))),"kept_best_r_median":float(np.median(best[~dup])),"kept_best_r_max":float(best[~dup].max())}
 json.dump(out,open(sys.argv[1]+"/independence.json","w"),indent=1); print(out)
+pd.DataFrame({"sample":b.columns,"patient":pid,"status":np.where(dup,"removed_duplicate","kept"),
+              "best_match_GSE10334":a.columns[R.argmax(1)],"best_r":best.round(4)}
+             ).to_csv(sys.argv[1]+"/GSE16134_duplicate_check.csv",index=False)

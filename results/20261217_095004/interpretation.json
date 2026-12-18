@@ -1,0 +1,56 @@
+{
+ "development_oof": {
+  "silhouette": {
+   "input_genes": 0.08321977406740189,
+   "z_fused": 0.07922317087650299,
+   "z_topo": 0.1761592576901118,
+   "ode_start": 0.20385433733463287,
+   "ode_end": 0.2525751193364461
+  },
+  "topology_knn_retention_k15": 0.350787224471435,
+  "input_to_topology_knn_retention_k15": 0.146378767431399,
+  "auroc_by_ode_step": [
+   0.9078722677595629,
+   0.9237534153005464
+  ],
+  "trajectory_length": {
+   "diseased_median": 3.843980073928833,
+   "healthy_median": 3.811605930328369,
+   "auroc_as_score": 0.5411543715846994,
+   "mannwhitney_p": 0.32773273866951247
+  },
+  "mean_abs_prob_shift_by_flow": 0.16906322538852692,
+  "sites_reclassified_by_flow": 2,
+  "n": 247
+ },
+ "external_pooled": {
+  "silhouette": {
+   "input_genes": 0.07193567603826523,
+   "z_fused": 0.09880561133225758,
+   "z_topo": 0.14280915508667627,
+   "ode_start": 0.18903797368208566,
+   "ode_end": 0.2661535640557607
+  },
+  "topology_knn_retention_k15": 0.5824154589371981,
+  "input_to_topology_knn_retention_k15": 0.2624154589371981,
+  "auroc_by_ode_step": [
+   0.7438556067588326,
+   0.7419354838709677,
+   0.7407834101382488,
+   0.7411674347158217,
+   0.7403993855606759,
+   0.738095238095238,
+   0.7369431643625192
+  ],
+  "trajectory_length": {
+   "diseased_median": 4.975893974304199,
+   "healthy_median": 4.959134578704834,
+   "auroc_as_score": 0.5134408602150538,
+   "mannwhitney_p": 0.8278573483526142
+  },
+  "mean_abs_prob_shift_by_flow": 0.09748093783855438,
+  "sites_reclassified_by_flow": 2,
+  "n": 115
+ },
+ "note": "silhouette: -1..1, higher = Diseased and Healthy sites better separated; knn_retention: share of each site's 15 nearest neighbours preserved; auroc_by_ode_step: classifier head applied at each ODE integration step (step 0 = before the flow)"
+}

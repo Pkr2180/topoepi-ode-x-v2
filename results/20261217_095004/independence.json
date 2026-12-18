@@ -1,0 +1,11 @@
+{
+ "n_common_genes": 20848,
+ "gse10334_between_patient_best_r_median": 0.6119985187957622,
+ "gse10334_between_patient_best_r_max": 0.8875094775911592,
+ "removed_n": 245,
+ "removed_best_r_median": 0.97245815852177,
+ "kept_n": 65,
+ "kept_patients": 30,
+ "kept_best_r_median": 0.5590736741011825,
+ "kept_best_r_max": 0.7694452476985175
+}
