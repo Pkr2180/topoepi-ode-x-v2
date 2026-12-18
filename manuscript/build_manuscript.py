@@ -674,7 +674,8 @@ def build(run_dir):
     doc.add_heading("Code availability statement", level=1)
     para(doc, "The complete analysis code (data harmonisation, duplicate check, model, baselines, ablations, "
               "interpretation analyses and manuscript generation) and the configuration file are available at "
-              "[REPOSITORY LINK AND ZENODO DOI TO BE ADDED]. The fitted model can be re-created from the code and "
+              "https://github.com/Pkr2180/topoepi-ode-x-v2 (MIT licence; an archived release with a Zenodo DOI "
+              "will be added on acceptance [ZENODO DOI]). The fitted model can be re-created from the code and "
               "the public data; one command reproduces all results.")
     doc.add_heading("Supporting material", level=1)
     para(doc, "Table S1. TRIPOD+AI checklist.")
