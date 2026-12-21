@@ -45,7 +45,8 @@ py -3.12 run.py                                   # full run -> <run_dir>
 py -3.12 interpret.py <run_dir>                   # latent-space interpretation
 py -3.12 check_independence.py <run_dir>          # GSE16134 duplicate check
 py -3.12 manuscript/build_manuscript.py <run_dir> # manuscript + figures from the JSON files
-py -3.12 manuscript/build_tripod.py               # Table S1, TRIPOD+AI checklist
+py -3.12 manuscript/build_supplement.py <run_dir> # Supporting Information: Figure S1, Tables S1–S3 (S3 = TRIPOD+AI)
+py -3.12 manuscript/build_tripod.py               # Table S3 on its own, if the journal wants a separate checklist file
 ```
 
 Data: NCBI GEO GSE10334, GSE16134, GSE173078, GSE223924, GSE23586. Licence: MIT.
