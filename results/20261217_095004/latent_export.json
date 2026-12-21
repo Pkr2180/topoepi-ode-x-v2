@@ -1,0 +1,11 @@
+{
+ "logreg_params": {
+  "C": 0.1
+ },
+ "refit_external_pooled_auroc": 0.7369431643625192,
+ "stored_external_pooled_auroc": 0.738479262672811,
+ "refit_vs_stored_prob_corr": 0.9997245426824456,
+ "logreg_refit_vs_stored_max_abs_diff": 1.1102230246251565e-16,
+ "n_external": 115,
+ "note": "latent_external.npz holds seed-0 latents of the refitted final model for external sites only"
+}
