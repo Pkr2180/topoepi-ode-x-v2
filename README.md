@@ -1,5 +1,15 @@
 # TopoEpi-ODE-X v2: histone-mark-associated gene programmes in periodontitis
 
+**Question.** Can gene expression tell diseased from healthy gum tissue across independent studies?
+
+**Answer.** Within one study, yes (AUROC 0.925), but logistic regression did as well (0.923). Results varied across outside cohorts: one was no better than chance (0.472).
+
+![AUROC with confidence intervals for six models in cross-validation and for TopoEpi-ODE-X in four outside cohorts](docs/readme_figure.png)
+
+*Left: six models in cross-validation. Right: TopoEpi-ODE-X on four small outside cohorts. Drawn by `docs/readme_figure.py` from the saved `metrics.json`.*
+
+[Project page](https://pkr2180.github.io/projects/topoepi-ode-x-v2/) · [How to cite](CITATION.cff) · [More projects](https://pkr2180.github.io/projects/)
+
 ## What changed and why
 
 | Problem | v1 (earlier version) | v2 |
