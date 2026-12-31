@@ -1,4 +1,4 @@
-# TopoEpi-ODE-X v2: rebuilt after the JOBCR rejection (JOBCR-D-26-00436R1, 1 Nov 2026)
+# TopoEpi-ODE-X v2: histone-mark-associated gene programmes in periodontitis
 
 ## What changed and why
 
