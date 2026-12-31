@@ -2,7 +2,7 @@
 
 ## What changed and why
 
-| Reviewer problem | v1 (rejected) | v2 |
+| Problem | v1 (earlier version) | v2 |
 |---|---|---|
 | Features overlapped with the labels | 4-class severity made from 47 INFLAM/OSTEO genes that were also inputs | Label = GEO clinical site status (BoP + PPD>3 mm + CAL>2 mm); no expression is used to make it |
 | No patient-level split | sample-level split, 34 patients in train and test | stratified patient-grouped CV (asserted in code), repeated |
