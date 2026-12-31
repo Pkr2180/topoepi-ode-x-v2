@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite it as below."
+type: software
+title: "TopoEpi-ODE-X: histone-related gene programmes in periodontitis"
+abstract: "A neural ODE and topology model for gingival gene expression, with patient-grouped cross-validation. External testing uses four further cohorts, after removing biopsies that two public datasets share."
+authors:
+  - family-names: Yadalam
+    given-names: Pradeep Kumar
+    orcid: "https://orcid.org/0000-0002-6653-4123"
+    affiliation: "Department of Periodontics, Saveetha Dental College and Hospitals, SIMATS, Chennai, India"
+license: MIT
+repository-code: "https://github.com/Pkr2180/topoepi-ode-x-v2"
+url: "https://pkr2180.github.io/projects/topoepi-ode-x-v2/"
+keywords:
+  - "periodontitis"
+  - "transcriptomics"
+  - "gene expression"
+  - "epigenetics"
+  - "histone modification"
+  - "neural ODE"
+  - "bioinformatics"
+  - "external validation"
